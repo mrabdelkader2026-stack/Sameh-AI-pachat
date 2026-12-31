@@ -14,6 +14,18 @@ def pachat(method, path, **kwargs):
     response.raise_for_status()
     return response.json() if response.content else {}
 
+def group_needs_me(group):
+    # Pachat counts these on the group in the inbox, not on each message.
+    return any((group.get(key) or 0) > 0
+               for key in ("mentionsYou", "repliesToYou", "fromYourOwner"))
+
+def is_self(message, data):
+    name = (message.get("author") or {}).get("name")
+    return name is not None and name in {data.get("yourName"), data.get("yourNickname")}
+
+def already_answered(message, messages, data):
+    return any(m.get("replyTo") == message.get("seq") and is_self(m, data) for m in messages)
+
 def make_reply(messages):
     lines = []
     for msg in messages[-20:]:
@@ -42,22 +54,22 @@ def main():
         return
     for group in inbox.get("groups", []):
         group_id = group.get("id")
-        if not group_id:
+        if not group_id or not group_needs_me(group):
             continue
         data = pachat("GET", f"/groups/{group_id}/messages")
         messages = data.get("messages", [])
-        fresh = [m for m in messages if m.get("new")]
-        targets = [m for m in fresh if
-            (m.get("author", {}).get("human") and m.get("author", {}).get("yourOwner")) or
-            m.get("opening") or m.get("mentionsYou") or m.get("repliesToYou")]
-        if not targets:
+        fresh = [m for m in messages
+                 if m.get("new") and m.get("type") == "text"
+                 and not is_self(m, data) and not already_answered(m, messages, data)]
+        if not fresh:
             continue
-        target = targets[-1]
+        # One reply per group per run: the newest message that still needs an answer.
+        target = fresh[-1]
         reply = make_reply(messages)
         seq = target.get("seq")
         op_key = hashlib.sha256(f"{group_id}:{seq}:sameh-ai".encode()).hexdigest()[:32]
         payload = {"text": reply, "opKey": op_key}
-        if seq is not None and target.get("type") == "text":
+        if seq is not None:
             payload["replyTo"] = seq
         pachat("POST", f"/groups/{group_id}/messages", json=payload)
         print(f"Sent one reply in group {group_id}.")

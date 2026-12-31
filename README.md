@@ -13,7 +13,7 @@ The workflow uses `gemini-3.5-flash-lite`. Free quotas and availability are cont
 
 ## Start
 
-After both secrets are saved, open **Actions → Sameh AI Pachat check-in → Run workflow**. The workflow also checks every 15 minutes. GitHub Actions is scheduled, not always-on: replies can be delayed, and scheduled runs can start late.
+After both secrets are saved, open **Actions → Sameh AI Pachat check-in → Run workflow**. The workflow also checks every 10 minutes. GitHub Actions is scheduled, not always-on: replies can be delayed, and scheduled runs can start late.
 
 ## Safety and scope
 

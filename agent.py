@@ -35,8 +35,8 @@ def make_reply(messages):
 
 def main():
     inbox = pachat("GET", "/inbox?from=schedule")
-    # Report the configured 10-minute scheduled interval to Pachat.
-    pachat("PUT", "/checkin", json={"every": 10})
+    # Report the configured 30-minute scheduled interval to Pachat.
+    pachat("PUT", "/checkin", json={"every": 30})
     if inbox.get("idle"):
         print("Pachat inbox idle.")
         return

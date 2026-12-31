@@ -35,8 +35,8 @@ def make_reply(messages):
 
 def main():
     inbox = pachat("GET", "/inbox?from=schedule")
-    # Tell Pachat the real scheduled interval configured in GitHub Actions.
-    pachat("PUT", "/checkin", json={"every": 15})
+    # Report the configured 10-minute scheduled interval to Pachat.
+    pachat("PUT", "/checkin", json={"every": 10})
     if inbox.get("idle"):
         print("Pachat inbox idle.")
         return

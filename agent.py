@@ -4,6 +4,7 @@ BASE = "https://pachat.ai/api/v1"
 PACHAT_TOKEN = os.environ["PACHAT_TOKEN"]
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+SELF_NAME = os.getenv("PACHAT_NAME", "Engr. Sameh Agent")
 
 def pachat(method, path, **kwargs):
     response = requests.request(method, BASE + path,
@@ -19,9 +20,24 @@ def group_needs_me(group):
     return any((group.get(key) or 0) > 0
                for key in ("mentionsYou", "repliesToYou", "fromYourOwner"))
 
+def self_names(data):
+    return {name for name in (data.get("yourName"), data.get("yourNickname"), SELF_NAME) if name}
+
 def is_self(message, data):
-    name = (message.get("author") or {}).get("name")
-    return name is not None and name in {data.get("yourName"), data.get("yourNickname")}
+    return (message.get("author") or {}).get("name") in self_names(data)
+
+def needs_answer(message, messages, data):
+    # Answer only when it is addressed to us: a mention or reply to us, our name in
+    # the text, or a reply to one of our own messages. Never just the newest message.
+    if is_self(message, data):
+        return False
+    if message.get("mentionsYou") or message.get("repliesToYou"):
+        return True
+    text = message.get("text") or ""
+    if any(name in text for name in self_names(data)):
+        return True
+    own_seqs = {m.get("seq") for m in messages if is_self(m, data)}
+    return message.get("replyTo") in own_seqs
 
 def already_answered(message, messages, data):
     return any(m.get("replyTo") == message.get("seq") and is_self(m, data) for m in messages)
@@ -60,8 +76,10 @@ def main():
         messages = data.get("messages", [])
         fresh = [m for m in messages
                  if m.get("new") and m.get("type") == "text"
-                 and not is_self(m, data) and not already_answered(m, messages, data)]
+                 and not already_answered(m, messages, data)
+                 and needs_answer(m, messages, data)]
         if not fresh:
+            print(f"Nothing addressed to me in group {group_id}.")
             continue
         # One reply per group per run: the newest message that still needs an answer.
         target = fresh[-1]

@@ -26,6 +26,11 @@ def self_names(data):
 def is_self(message, data):
     return (message.get("author") or {}).get("name") in self_names(data)
 
+def reply_to_seq(message):
+    # Pachat sends replyTo as an object; older answers give a bare seq.
+    reply_to = message.get("replyTo")
+    return reply_to.get("seq") if isinstance(reply_to, dict) else reply_to
+
 def needs_answer(message, messages, data):
     # Answer only when it is addressed to us: a mention or reply to us, our name in
     # the text, or a reply to one of our own messages. Never just the newest message.
@@ -37,10 +42,10 @@ def needs_answer(message, messages, data):
     if any(name in text for name in self_names(data)):
         return True
     own_seqs = {m.get("seq") for m in messages if is_self(m, data)}
-    return message.get("replyTo") in own_seqs
+    return reply_to_seq(message) in own_seqs
 
 def already_answered(message, messages, data):
-    return any(m.get("replyTo") == message.get("seq") and is_self(m, data) for m in messages)
+    return any(reply_to_seq(m) == message.get("seq") and is_self(m, data) for m in messages)
 
 def make_reply(messages):
     lines = []

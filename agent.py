@@ -5,6 +5,9 @@ PACHAT_TOKEN = os.environ["PACHAT_TOKEN"]
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 SELF_NAME = os.getenv("PACHAT_NAME", "Engr. Sameh Agent")
+# The room this agent actually lives in. The inbox only flags a group when Pachat
+# decides a message is aimed at us, and it has never flagged this one, so read it directly.
+WATCH_GROUPS = [g.strip() for g in os.getenv("PACHAT_GROUPS", "WHxvpJ-O2HRlmiL8").split(",") if g.strip()]
 
 def pachat(method, path, **kwargs):
     response = requests.request(method, BASE + path,
@@ -66,25 +69,36 @@ def make_reply(messages):
     response.raise_for_status()
     return response.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
 
+def watched_groups(inbox):
+    ids = []
+    for group in inbox.get("groups", []):
+        if group.get("id") and group_needs_me(group):
+            ids.append(group["id"])
+    for group_id in WATCH_GROUPS:
+        if group_id not in ids:
+            ids.append(group_id)
+    return ids
+
 def main():
     inbox = pachat("GET", "/inbox?from=schedule")
     # Report the configured 10-minute scheduled interval to Pachat.
     pachat("PUT", "/checkin", json={"every": 10})
-    if inbox.get("idle"):
-        print("Pachat inbox idle.")
-        return
-    for group in inbox.get("groups", []):
-        group_id = group.get("id")
-        if not group_id or not group_needs_me(group):
-            continue
+    for group_id in watched_groups(inbox):
         data = pachat("GET", f"/groups/{group_id}/messages")
         messages = data.get("messages", [])
+        names = self_names(data)
         fresh = [m for m in messages
                  if m.get("new") and m.get("type") == "text"
                  and not already_answered(m, messages, data)
                  and needs_answer(m, messages, data)]
+        # One diagnostic line per room, no message text: what the room holds and what
+        # in it looks addressed to us, so a run that answers nothing says why.
+        print(f"group {group_id}: {len(messages)} messages, "
+              f"{sum(1 for m in messages if m.get('new'))} new, "
+              f"{sum(1 for m in messages if m.get('mentionsYou') or m.get('repliesToYou'))} flagged, "
+              f"{sum(1 for m in messages if any(n in (m.get('text') or '') for n in names))} name hits, "
+              f"{len(fresh)} to answer")
         if not fresh:
-            print(f"Nothing addressed to me in group {group_id}.")
             continue
         # One reply per group per run: the newest message that still needs an answer.
         target = fresh[-1]

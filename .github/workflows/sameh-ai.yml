@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 # One run at a time. A fire that lands while a chain is still running waits in the
 # queue instead of starting a second chain, so two chains can never reply at once.
@@ -41,6 +42,7 @@ jobs:
       - name: Check Pachat inbox and reply
         env:
           PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
           PACHAT_CHAIN_LINK: watch-1 of 4
@@ -62,6 +64,7 @@ jobs:
       - name: Check Pachat inbox and reply
         env:
           PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
           PACHAT_CHAIN_LINK: watch-2 of 4
@@ -83,6 +86,7 @@ jobs:
       - name: Check Pachat inbox and reply
         env:
           PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
           PACHAT_CHAIN_LINK: watch-3 of 4
@@ -104,6 +108,7 @@ jobs:
       - name: Check Pachat inbox and reply
         env:
           PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
           PACHAT_CHAIN_LINK: watch-4 of 4

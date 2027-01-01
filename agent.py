@@ -13,6 +13,8 @@ WATCH_GROUPS = [g.strip() for g in os.getenv("PACHAT_GROUPS", "WHxvpJ-O2HRlmiL8"
 # The GitHub-hosted job limit is 6 hours; the workflow sets timeout-minutes to 350.
 MAX_SECONDS = int(os.getenv("PACHAT_MAX_SECONDS", str(5 * 3600 + 1800)))
 STEP_SECONDS = int(os.getenv("PACHAT_STEP_SECONDS", "600"))
+# Which link in the chained watch this job is, so one run's log shows the chain.
+CHAIN_LINK = os.getenv("PACHAT_CHAIN_LINK", "watch")
 
 def pachat(method, path, **kwargs):
     response = requests.request(method, BASE + path,
@@ -100,6 +102,7 @@ def pass_once():
               f"{sum(1 for m in messages if m.get('new'))} new, "
               f"{sum(1 for m in messages if m.get('mentionsYou') or m.get('repliesToYou'))} flagged, "
               f"{sum(1 for m in messages if any(n in (m.get('text') or '') for n in names))} name hits, "
+              f"{sum(1 for m in messages if is_self(m, data))} own replies on record, "
               f"{len(fresh)} to answer", flush=True)
         if not fresh:
             continue
@@ -118,12 +121,15 @@ def main():
     # Report the configured 10-minute scheduled interval to Pachat.
     pachat("PUT", "/checkin", json={"every": 10})
     started = time.monotonic()
-    print(f"watch started, window {MAX_SECONDS}s, step {STEP_SECONDS}s", flush=True)
+    # Nothing is carried between jobs: every pass rebuilds what it knows from Pachat's
+    # own message history, which is why a fresh job can pick up where the last one stopped.
+    print(f"{CHAIN_LINK} started at {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}, "
+          f"window {MAX_SECONDS}s, step {STEP_SECONDS}s", flush=True)
     step = 0
     while True:
         elapsed = int(time.monotonic() - started)
         if elapsed >= MAX_SECONDS:
-            print(f"window closed after {elapsed}s; exiting cleanly", flush=True)
+            print(f"{CHAIN_LINK} window closed after {elapsed}s; exiting cleanly", flush=True)
             return
         step += 1
         print(f"step {step} at {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} ({elapsed}s in)",

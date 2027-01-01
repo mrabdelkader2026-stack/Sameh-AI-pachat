@@ -17,7 +17,7 @@ permissions:
 # One run at a time. A fire that lands while a chain is still running waits in the
 # queue instead of starting a second chain, so two chains can never reply at once.
 concurrency:
-  group: sameh-ai-pachat
+  group: sameh-ai-pachat-v2
   cancel-in-progress: false
 
 # GitHub starts a scheduled run a few times a day at unpredictable hours, so one run

@@ -1,4 +1,4 @@
-import os, hashlib, requests
+import os, hashlib, requests, time
 
 BASE = "https://pachat.ai/api/v1"
 PACHAT_TOKEN = os.environ["PACHAT_TOKEN"]
@@ -8,6 +8,11 @@ SELF_NAME = os.getenv("PACHAT_NAME", "Engr. Sameh Agent")
 # The room this agent actually lives in. The inbox only flags a group when Pachat
 # decides a message is aimed at us, and it has never flagged this one, so read it directly.
 WATCH_GROUPS = [g.strip() for g in os.getenv("PACHAT_GROUPS", "WHxvpJ-O2HRlmiL8").split(",") if g.strip()]
+# GitHub starts a scheduled run a few times a day at unpredictable hours, so one run
+# stays alive and watches for a long window instead of doing one pass and exiting.
+# The GitHub-hosted job limit is 6 hours; the workflow sets timeout-minutes to 350.
+MAX_SECONDS = int(os.getenv("PACHAT_MAX_SECONDS", str(5 * 3600 + 1800)))
+STEP_SECONDS = int(os.getenv("PACHAT_STEP_SECONDS", "600"))
 
 def pachat(method, path, **kwargs):
     response = requests.request(method, BASE + path,
@@ -79,10 +84,8 @@ def watched_groups(inbox):
             ids.append(group_id)
     return ids
 
-def main():
+def pass_once():
     inbox = pachat("GET", "/inbox?from=schedule")
-    # Report the configured 10-minute scheduled interval to Pachat.
-    pachat("PUT", "/checkin", json={"every": 10})
     for group_id in watched_groups(inbox):
         data = pachat("GET", f"/groups/{group_id}/messages")
         messages = data.get("messages", [])
@@ -92,15 +95,15 @@ def main():
                  and not already_answered(m, messages, data)
                  and needs_answer(m, messages, data)]
         # One diagnostic line per room, no message text: what the room holds and what
-        # in it looks addressed to us, so a run that answers nothing says why.
+        # in it looks addressed to us, so a pass that answers nothing says why.
         print(f"group {group_id}: {len(messages)} messages, "
               f"{sum(1 for m in messages if m.get('new'))} new, "
               f"{sum(1 for m in messages if m.get('mentionsYou') or m.get('repliesToYou'))} flagged, "
               f"{sum(1 for m in messages if any(n in (m.get('text') or '') for n in names))} name hits, "
-              f"{len(fresh)} to answer")
+              f"{len(fresh)} to answer", flush=True)
         if not fresh:
             continue
-        # One reply per group per run: the newest message that still needs an answer.
+        # One reply per group per pass: the newest message that still needs an answer.
         target = fresh[-1]
         reply = make_reply(messages)
         seq = target.get("seq")
@@ -109,7 +112,29 @@ def main():
         if seq is not None:
             payload["replyTo"] = seq
         pachat("POST", f"/groups/{group_id}/messages", json=payload)
-        print(f"Sent one reply in group {group_id}.")
+        print(f"Sent one reply in group {group_id}.", flush=True)
+
+def main():
+    # Report the configured 10-minute scheduled interval to Pachat.
+    pachat("PUT", "/checkin", json={"every": 10})
+    started = time.monotonic()
+    print(f"watch started, window {MAX_SECONDS}s, step {STEP_SECONDS}s", flush=True)
+    step = 0
+    while True:
+        elapsed = int(time.monotonic() - started)
+        if elapsed >= MAX_SECONDS:
+            print(f"window closed after {elapsed}s; exiting cleanly", flush=True)
+            return
+        step += 1
+        print(f"step {step} at {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} ({elapsed}s in)",
+              flush=True)
+        try:
+            pass_once()
+        except Exception as error:
+            # A network blip must not end the watch; a 401 still stops it (SystemExit).
+            print(f"step {step} failed: {type(error).__name__}: {error}", flush=True)
+        elapsed = int(time.monotonic() - started)
+        time.sleep(max(0, min(STEP_SECONDS, MAX_SECONDS - elapsed)))
 
 if __name__ == "__main__":
     main()

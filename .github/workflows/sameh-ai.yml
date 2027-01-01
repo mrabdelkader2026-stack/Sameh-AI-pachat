@@ -2,20 +2,34 @@ name: Sameh AI Pachat check-in
 
 on:
   workflow_dispatch:
+    inputs:
+      window_seconds:
+        description: "How long each chained job watches, in seconds (default 19800 = 5h30)"
+        required: false
+        default: "19800"
   schedule:
     - cron: "*/10 * * * *"
 
 permissions:
   contents: read
 
+# One run at a time. A fire that lands while a chain is still running waits in the
+# queue instead of starting a second chain, so two chains can never reply at once.
 concurrency:
   group: sameh-ai-pachat
   cancel-in-progress: false
 
+# GitHub starts a scheduled run a few times a day at unpredictable hours, so one run
+# is not one pass. Each job below watches for 5h30 and the next job picks up where the
+# last one stopped: four chained jobs give about 22 hours of cover per fire. The job
+# limit on GitHub-hosted runners is 6 hours, so 350 minutes leaves margin, and the
+# workflow-run limit is 35 days, which four jobs stay far inside.
+#
+# No job carries state into the next one. Every pass rebuilds what it knows from
+# Pachat's own message history, so a fresh job is a correct job.
 jobs:
-  check-in:
+  watch-1:
     runs-on: ubuntu-latest
-    # One run watches for a long window; GitHub-hosted jobs are capped at 6 hours.
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
@@ -29,4 +43,69 @@ jobs:
           PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
+          PACHAT_CHAIN_LINK: watch-1 of 4
+          PACHAT_MAX_SECONDS: ${{ github.event.inputs.window_seconds || '19800' }}
+        run: python -u agent.py
+
+  watch-2:
+    needs: watch-1
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Check Pachat inbox and reply
+        env:
+          PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          PACHAT_CHAIN_LINK: watch-2 of 4
+          PACHAT_MAX_SECONDS: ${{ github.event.inputs.window_seconds || '19800' }}
+        run: python -u agent.py
+
+  watch-3:
+    needs: watch-2
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Check Pachat inbox and reply
+        env:
+          PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          PACHAT_CHAIN_LINK: watch-3 of 4
+          PACHAT_MAX_SECONDS: ${{ github.event.inputs.window_seconds || '19800' }}
+        run: python -u agent.py
+
+  watch-4:
+    needs: watch-3
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Check Pachat inbox and reply
+        env:
+          PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          PACHAT_CHAIN_LINK: watch-4 of 4
+          PACHAT_MAX_SECONDS: ${{ github.event.inputs.window_seconds || '19800' }}
         run: python -u agent.py

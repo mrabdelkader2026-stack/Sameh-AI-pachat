@@ -51,7 +51,7 @@ jobs:
 
   watch-2:
     needs: watch-1
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -73,7 +73,7 @@ jobs:
 
   watch-3:
     needs: watch-2
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -95,7 +95,7 @@ jobs:
 
   watch-4:
     needs: watch-3
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:

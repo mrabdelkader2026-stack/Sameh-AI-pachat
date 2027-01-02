@@ -199,7 +199,8 @@ def report_line(snapshot):
     key = state_key(snapshot)
     if not described:
         return ""
-    return f"Repo: {described} · state {key}"
+    # The marker goes first, because a message that is read back may be shortened.
+    return f"Repo state {key}: {described}"
 
 def pass_once(first_pass=False, snapshot=None):
     inbox = pachat("GET", "/inbox?from=schedule")
@@ -223,10 +224,13 @@ def pass_once(first_pass=False, snapshot=None):
             if first_pass and snapshot:
                 line = report_line(snapshot)
                 key = state_key(snapshot)
-                own_texts = [m.get("text") or "" for m in messages if is_self(m, data)]
+                # Any message in the room carrying the marker counts, not only ones
+                # attributed to us: attribution is Pachat's to decide, and getting it
+                # wrong must never turn into a repeated post.
+                room_texts = [m.get("text") or "" for m in messages]
                 if not line:
                     print(f"{CHAIN_LINK}: nothing readable from GitHub to report", flush=True)
-                elif key and any(key in text for text in own_texts):
+                elif key and any(key in text for text in room_texts):
                     print(f"{CHAIN_LINK}: repo state unchanged since my last note ({key}); silent",
                           flush=True)
                 else:

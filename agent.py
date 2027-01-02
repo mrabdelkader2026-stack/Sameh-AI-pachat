@@ -177,11 +177,13 @@ def repo_snapshot():
     return snapshot
 
 def state_key(snapshot):
-    run = (snapshot.get("latest") or {}).get("number")
+    """What a person in the room would call news: a new commit, or a real failure.
+    Ordinary runs finishing and runs cancelled on purpose are not news, so they do
+    not change this key and do not produce a line."""
     head = (snapshot.get("head") or {}).get("sha7")
-    if run is None and head is None:
+    if not head:
         return ""
-    return f"r{run}/{head}"
+    return f"{head}-{snapshot.get('failed') or 0}"
 
 def describe_repo(snapshot):
     parts = []

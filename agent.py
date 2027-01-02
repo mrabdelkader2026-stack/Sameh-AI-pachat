@@ -162,7 +162,10 @@ def repo_snapshot():
             }
             recent = done[:5]
             snapshot["checked"] = len(recent)
-            snapshot["failed"] = sum(1 for r in recent if r.get("conclusion") != "success")
+            # Cancelled is not failed. Saying so keeps the line honest when a run was
+            # stopped on purpose.
+            snapshot["failed"] = sum(1 for r in recent if r.get("conclusion") == "failure")
+            snapshot["cancelled"] = sum(1 for r in recent if r.get("conclusion") == "cancelled")
     if commit and isinstance(commit, dict):
         sha = commit.get("sha") or ""
         message = ((commit.get("commit") or {}).get("message") or "").splitlines()
@@ -191,7 +194,10 @@ def describe_repo(snapshot):
         # text and never acted on.
         parts.append(f'HEAD {head["sha7"]} "{head["subject"]}"')
     if snapshot.get("checked"):
-        parts.append(f"{snapshot['failed']} failed in the last {snapshot['checked']}")
+        bit = f"{snapshot['failed']} failed in the last {snapshot['checked']}"
+        if snapshot.get("cancelled"):
+            bit += f" ({snapshot['cancelled']} cancelled)"
+        parts.append(bit)
     return " · ".join(parts)
 
 def report_line(snapshot):
